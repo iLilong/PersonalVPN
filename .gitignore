@@ -8,3 +8,9 @@ __pycache__/
 *.log
 private/
 .env
+
+build/
+dist/
+output/
+build-notices/
+*.spec

@@ -7,12 +7,13 @@ import re
 import subprocess
 from pathlib import Path
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,31}\Z")
 ENGINE_PATHS = {
     "WireGuard": ("WireGuard/wireguard.exe",),
     "WireGuard status": ("WireGuard/wg.exe",),
     "SoftEther": ("SoftEther VPN Client/vpncmd.exe", "SoftEther VPN Client/vpncmd_x64.exe"),
+    "SoftEther manager": ("SoftEther VPN Client/vpncmgr.exe", "SoftEther VPN Client/vpncmgr_x64.exe"),
     "OpenVPN": ("OpenVPN/bin/openvpn-gui.exe",),
 }
 
@@ -131,6 +132,8 @@ def run(engine: str, operation: str, profile: str) -> str:
         raise FileNotFoundError("Official engine not found in Program Files. Install it first.")
     args = command(engine, operation, profile, exe)
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    if engine == "WireGuard" and operation in ("connect", "disconnect"):
+        return elevate_wireguard(args)
     if engine == "OpenVPN":
         # Its GUI process can persist after starting a connection, so never wait/kill it.
         subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
@@ -156,3 +159,107 @@ def run(engine: str, operation: str, profile: str) -> str:
     if operation == "status":
         return "SoftEther status command succeeded. Inspect the official client's status details."
     return f"{engine} {operation} command accepted. Verify actual tunnel state in the official client."
+
+def import_command(engine: str, path: Path, executable: Path) -> list[str]:
+    suffix = {"SoftEther": ".vpn", "OpenVPN": ".ovpn"}.get(engine)
+    if not suffix or not path.is_absolute() or path.suffix.lower()!=suffix or str(path).startswith(("\\\\","//")):
+        raise ValueError("Select a trusted local profile file with the correct extension.")
+    if not path.is_file() or not 0 < path.stat().st_size <= 2*1024*1024:
+        raise ValueError("Profile is missing, empty or too large.")
+    if engine=="SoftEther":
+        return [str(executable),"localhost","/CLIENT","/CMD","AccountImport",str(path)]
+    return [str(executable),"--command","import",str(path)]
+
+def launch_manager(engine: str) -> None:
+    if os.name!="nt":
+        raise OSError("Windows required.")
+    exe=find_engine("SoftEther manager" if engine=="SoftEther" else engine)
+    if not exe:
+        raise FileNotFoundError("Install the official engine first.")
+    subprocess.Popen([str(exe)],cwd=str(exe.parent))
+
+def import_profile(engine: str, filename: str) -> str:
+    if os.name!="nt":
+        raise OSError("Windows required.")
+    exe=find_engine(engine)
+    if not exe:
+        raise FileNotFoundError("Install the official engine first.")
+    args=import_command(engine,Path(filename),exe)
+    flags=getattr(subprocess,"CREATE_NO_WINDOW",0)
+    if engine=="OpenVPN":
+        subprocess.Popen(args,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,creationflags=flags,cwd=str(exe.parent))
+        return "Import requested. Finish in OpenVPN GUI, then register its exact profile name."
+    result=subprocess.run(args,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=30,creationflags=flags,cwd=str(exe.parent))
+    if result.returncode:
+        raise RuntimeError("SoftEther import failed. Use the official manager to inspect the profile.")
+    return "SoftEther import command accepted. Verify the account and certificate in its manager, then register its actual account name."
+
+def parse_transfer(output: str) -> tuple[int,int]:
+    rx=tx=0
+    found=False
+    for line in output.splitlines():
+        fields=line.split()
+        if len(fields)==3 and valid_key(fields[0]) and fields[1].isascii() and fields[1].isdigit() and fields[2].isascii() and fields[2].isdigit():
+            rx+=int(fields[1]); tx+=int(fields[2]); found=True
+        elif line.strip():
+            raise ValueError("Unexpected WireGuard transfer output.")
+    if not found:
+        raise ValueError("No peer transfer data returned.")
+    return rx,tx
+
+def transfer_rate(first: tuple[int,int], second: tuple[int,int], seconds: float) -> tuple[float,float]:
+    if seconds<=0 or second[0]<first[0] or second[1]<first[1]:
+        raise ValueError("Counter reset or invalid sampling interval.")
+    return ((second[0]-first[0])*8/seconds/1e6,(second[1]-first[1])*8/seconds/1e6)
+
+def measure_wireguard(profile: str) -> str:
+    import time
+    if os.name!="nt":
+        raise OSError("Windows required.")
+    exe=find_engine("WireGuard status")
+    if not exe:
+        raise FileNotFoundError("WireGuard tools not installed.")
+    _,name=wireguard_path(profile,check_content=False)
+    def counters():
+        res=subprocess.run([str(exe),"show",name,"transfer"],stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True,timeout=10,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0),cwd=str(exe.parent))
+        if res.returncode:
+            raise RuntimeError("Transfer counters unavailable; check the tunnel and upstream permissions.")
+        return parse_transfer(res.stdout)
+    a=counters(); t1=time.monotonic()
+    time.sleep(2)
+    b=counters(); t2=time.monotonic()
+    down,up=transfer_rate(a,b,t2-t1)
+    return f"WireGuard observed rate: RX {down:.2f} Mbps • TX {up:.2f} Mbps (during a 2 s sample of existing traffic; not a speed test)."
+
+def elevate_wireguard(args: list[str]) -> str:
+    # Run only the official WireGuard executable with UAC, not the whole controller.
+    import ctypes
+    from ctypes import wintypes
+    class SHELLEXECUTEINFO(ctypes.Structure):
+        _fields_=[("cbSize",wintypes.DWORD),("fMask",wintypes.ULONG),("hwnd",wintypes.HWND),
+                  ("lpVerb",wintypes.LPCWSTR),("lpFile",wintypes.LPCWSTR),("lpParameters",wintypes.LPCWSTR),
+                  ("lpDirectory",wintypes.LPCWSTR),("nShow",ctypes.c_int),("hInstApp",wintypes.HINSTANCE),
+                  ("lpIDList",ctypes.c_void_p),("lpClass",wintypes.LPCWSTR),("hkeyClass",wintypes.HKEY),
+                  ("dwHotKey",wintypes.DWORD),("hIcon",wintypes.HANDLE),("hProcess",wintypes.HANDLE)]
+    from ctypes import WinDLL
+    shell=WinDLL("shell32",use_last_error=True); kernel=WinDLL("kernel32",use_last_error=True)
+    shell.ShellExecuteExW.argtypes=[ctypes.POINTER(SHELLEXECUTEINFO)]
+    shell.ShellExecuteExW.restype=wintypes.BOOL
+    kernel.WaitForSingleObject.argtypes=[wintypes.HANDLE,wintypes.DWORD]; kernel.WaitForSingleObject.restype=wintypes.DWORD
+    kernel.GetExitCodeProcess.argtypes=[wintypes.HANDLE,ctypes.POINTER(wintypes.DWORD)]; kernel.GetExitCodeProcess.restype=wintypes.BOOL
+    kernel.CloseHandle.argtypes=[wintypes.HANDLE]; kernel.CloseHandle.restype=wintypes.BOOL
+    info=SHELLEXECUTEINFO(); info.cbSize=ctypes.sizeof(info); info.fMask=0x40
+    info.lpVerb="runas"; info.lpFile=args[0]; info.lpParameters=subprocess.list2cmdline(args[1:]); info.lpDirectory=str(Path(args[0]).parent); info.nShow=1
+    if not shell.ShellExecuteExW(ctypes.byref(info)):
+        raise RuntimeError("WireGuard elevation was declined or failed.")
+    if not info.hProcess:
+        raise RuntimeError("No WireGuard process handle; verify tunnel state in the official client.")
+    try:
+        if kernel.WaitForSingleObject(info.hProcess,60000)!=0:
+            raise RuntimeError("WireGuard operation did not complete within 60 seconds; check official client.")
+        code=wintypes.DWORD()
+        if not kernel.GetExitCodeProcess(info.hProcess,ctypes.byref(code)) or code.value:
+            raise RuntimeError("WireGuard command failed; inspect official client for details.")
+    finally:
+        kernel.CloseHandle(info.hProcess)
+    return "WireGuard command completed. Verify handshake, exit IP, and torrent binding in the official client."

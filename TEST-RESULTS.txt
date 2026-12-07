@@ -15,17 +15,19 @@ test_non_windows_is_safe (test_preview.Validation.test_non_windows_is_safe) ... 
 test_script_injection (test_preview.Validation.test_script_injection) ... ok
 test_valid_profile (test_preview.Validation.test_valid_profile) ... ok
 test_wg_commands (test_preview.Validation.test_wg_commands) ... ok
+test_catalog_multiple_protocols (test_profiles.Profiles.test_catalog_multiple_protocols) ... ok
+test_catalog_never_copies_private_file (test_profiles.Profiles.test_catalog_never_copies_private_file) ... ok
+test_catalog_rejects_corrupt_data (test_profiles.Profiles.test_catalog_rejects_corrupt_data) ... ok
+test_duplicate_unchanged (test_profiles.Profiles.test_duplicate_unchanged) ... ok
+test_import_commands (test_profiles.Profiles.test_import_commands) ... ok
+test_save_failure_rolls_back (test_profiles.Profiles.test_save_failure_rolls_back) ... ok
+test_transfer_rate (test_profiles.Profiles.test_transfer_rate) ... ok
 
 ----------------------------------------------------------------------
-Ran 14 tests in 0.003s
+Ran 21 tests in 0.006s
 
 OK
 Endpoint: vpn.example.com | WAN: eth0 | torrent port: disabled
 PLAN ONLY. Add --generate on your actual server to generate private keys.
 Endpoint: vpn.example.com | WAN: eth0 | torrent port: disabled
 Configuration written. Private files must stay secret. Review SETUP.md before installation.
-
-Additional checks: Python syntax compilation and Bash syntax check passed.
-Not run: Windows Tk GUI/engine execution, nftables parsing or systemd service execution,
-live protocol connectivity, certificate paths, router configuration, port reachability,
-speed or torrent/IP/DNS/IPv6 leak tests. No privileged changes or network services started.
