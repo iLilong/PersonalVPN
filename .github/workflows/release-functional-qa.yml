@@ -1,0 +1,180 @@
+name: Released v0.3.0 independent functional QA
+on:
+  push:
+    branches: ['qa/v0.3.0-functional-test']
+permissions:
+  contents: read
+jobs:
+  release:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - name: Download published installer, verify exact hash
+        shell: pwsh
+        run: |
+          $url = 'https://github.com/iLilong/PersonalVPN/releases/download/v0.3.0/PersonalVPN-0.3.0-Windows11-x64-Setup.exe'
+          $exe = Join-Path $env:RUNNER_TEMP 'PersonalVPN-0.3.0-Windows11-x64-Setup.exe'
+          Invoke-WebRequest -Uri $url -OutFile $exe
+          $expected = '7c1e1e562a3e072ed65e1a5a5ff81540886127e44292ef0ff4fc0ed47cbb3425'
+          $actual = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
+          Write-Host "Released installer SHA256: $actual"
+          if ($actual -ne $expected) { throw 'RELEASE CHECKSUM MISMATCH' }
+          Write-Host "Released installer size: $((Get-Item $exe).Length) bytes"
+          Write-Host "Authenticode status: $((Get-AuthenticodeSignature $exe).Status)"
+      - name: Install, launch packaged self-test, uninstall downloaded release
+        shell: pwsh
+        run: |
+          $exe = Join-Path $env:RUNNER_TEMP 'PersonalVPN-0.3.0-Windows11-x64-Setup.exe'
+          $dir = Join-Path $env:RUNNER_TEMP 'PV-Release-QA'
+          $p = Start-Process -FilePath $exe -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=$dir") -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw "Install exit code $($p.ExitCode)" }
+          $app = Join-Path $dir 'PersonalVPN.exe'
+          if (!(Test-Path $app)) { throw 'App missing' }
+          $p = Start-Process -FilePath $app -ArgumentList '--self-test' -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw "Packaged app self-test failed: $($p.ExitCode)" }
+          Write-Host 'PASS downloaded release app and both relay tabs opened'
+          $p = Start-Process -FilePath (Join-Path $dir 'unins000.exe') -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') -PassThru -Wait
+          if ($p.ExitCode -ne 0 -or (Test-Path $app)) { throw 'Uninstall failed' }
+          Write-Host 'PASS downloaded release installation and removal'
+  functional:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Repeat all 32 existing tests
+        run: python -m unittest discover -s tests -v
+      - name: End-to-end GUI with local test data and connection safety checks
+        shell: pwsh
+        run: |
+          @'
+          import os,sys,tempfile,tkinter as tk
+          from pathlib import Path
+          from unittest.mock import patch
+          rootpath=Path.cwd()
+          sys.path[:0]=[str(rootpath/'client'),str(rootpath/'tests')]
+          from personal_vpn import App
+          from profiles import ProfileCatalog
+          from relays import parse_gate, gate_config
+          from test_preview import CLIENT
+          from test_relays import fixture_rows,row
+          with tempfile.TemporaryDirectory() as d:
+              base=Path(d)
+              a=base/'fast.conf'; a.write_text(CLIENT)
+              b=base/'backup.conf'; b.write_text(CLIENT)
+              catalog=ProfileCatalog(base/'profiles.json')
+              catalog.add_wireguard(str(a)); catalog.add_wireguard(str(b))
+              catalog.add_existing('OpenVPN','office'); catalog.add_existing('SoftEther','home')
+              root=tk.Tk(); root.withdraw()
+              app=App(root,catalog); root.update()
+              assert len(app.combos['WireGuard']['values'])==2
+              app.relay_browser(); root.update()
+              ui=app.relay_window
+              ui.directory.update('WireGuard','fast',{'country':'India','mbps':300,'ping':10,'p2p':True})
+              ui.directory.update('WireGuard','backup',{'country':'Japan','mbps':100,'ping':50})
+              ui.trusted_engine.set('WireGuard'); ui.trusted_sort.set('Speed')
+              assert ui.trust_tree.item(ui.trust_tree.get_children()[0],'values')[1]=='fast'
+              ui.trusted_sort.set('Ping')
+              assert ui.trust_tree.item(ui.trust_tree.get_children()[0],'values')[1]=='fast'
+              ui.trusted_filter.set('Japan')
+              assert len(ui.trust_tree.get_children())==1
+              ui.trust_tree.selection_set(ui.trust_tree.get_children()[0])
+              ui.select_trusted(); root.update()
+              assert app.entries['WireGuard'].get()=='backup'
+              print('PASS trusted UI: profile registration, sorting speed/ping, country filter, select without connecting')
+              with patch('personal_vpn.messagebox.showwarning') as warning, patch.object(app,'submit') as submit:
+                  app.confirmed.set(False); app.request('WireGuard','connect')
+                  assert warning.called and not submit.called
+              with patch('personal_vpn.messagebox.askyesno',return_value=False), patch.object(app,'submit') as submit:
+                  app.confirmed.set(True); app.request('WireGuard','connect')
+                  assert not submit.called
+              print('PASS no tunnel operation without safety acknowledgment and confirmation')
+              app.relay_browser(); root.update(); ui=app.relay_window
+              ui.rows=parse_gate(fixture_rows([row(host='test-one',ip='8.8.8.8',speed='120000000',ping='45'),row(host='test-two',ip='1.1.1.1',speed='250000000',ping='10')]))
+              ui.gate_sort.set('Speed')
+              assert ui.gate_tree.item(ui.gate_tree.get_children()[0],'values')[1]=='test-two'
+              ui.gate_sort.set('Ping')
+              assert ui.gate_tree.item(ui.gate_tree.get_children()[0],'values')[1]=='test-two'
+              ui.gate_filter.set('8.8.8.8')
+              assert len(ui.gate_tree.get_children())==1
+              ui.gate_tree.selection_set(ui.gate_tree.get_children()[0])
+              ui.copy_gate()
+              assert root.clipboard_get()=='8.8.8.8'
+              print('PASS public UI: filter, speed/ping sorting, selection and copy relay')
+              root.destroy()
+          '@ | Set-Content -Encoding utf8 "$env:RUNNER_TEMP\pv-qa.py"
+          python "$env:RUNNER_TEMP\pv-qa.py"
+          if ($LASTEXITCODE -ne 0) { throw 'Functional GUI QA failed' }
+      - name: Live official VPN Gate directory refresh and export checks
+        shell: pwsh
+        run: |
+          @'
+          import sys,time,tempfile,tkinter as tk
+          from pathlib import Path
+          from unittest.mock import patch
+          sys.path.insert(0,str(Path.cwd()/'client'))
+          from personal_vpn import App
+          from profiles import ProfileCatalog
+          from relays import fetch_gate,gate_config
+          live_error=[]
+          def observed_fetch():
+              try: return fetch_gate()
+              except Exception as exc:
+                  live_error.append(type(exc).__name__+': '+str(exc))
+                  raise
+          with tempfile.TemporaryDirectory() as d:
+              root=tk.Tk(); root.withdraw()
+              app=App(root,ProfileCatalog(Path(d)/'profiles.json'))
+              app.relay_browser(); root.update()
+              ui=app.relay_window
+              assert not ui.rows
+              with patch('relay_ui.fetch_gate',side_effect=observed_fetch):
+                  ui.refresh_gate()
+                  deadline=time.monotonic()+45
+                  while ui.gate_busy and time.monotonic()<deadline:
+                      root.update(); time.sleep(.05)
+                  assert not ui.gate_busy,'Live refresh timed out'
+              if live_error:
+                  raise RuntimeError('Official VPN Gate API failed: '+live_error[0])
+              assert len(ui.rows)>0,'Official API returned no usable entries'
+              assert len(ui.gate_tree.get_children())==len(ui.rows)
+              print('PASS live VPN Gate HTTPS refresh; usable relay entries:',len(ui.rows))
+              countries={r.code for r in ui.rows if r.code}
+              print('Reported countries:',len(countries))
+              sort_metrics=[r.speed for r in ui.rows if r.speed is not None]
+              ui.gate_sort.set('Speed'); top=ui.index[ui.gate_tree.get_children()[0]]
+              if sort_metrics: assert top.speed==max(sort_metrics)
+              ui.gate_filter.set(top.ip)
+              assert len(ui.gate_tree.get_children())>=1
+              print('PASS live relays filter and reported speed sort')
+              offered=accepted=0; sample=None; rejected={}
+              for r in ui.rows:
+                  if not r.config: continue
+                  offered+=1
+                  try:
+                      raw=gate_config(r)
+                      accepted+=1
+                      if sample is None: sample=r
+                  except ValueError as exc:
+                      rejected[str(exc)]=rejected.get(str(exc),0)+1
+              print('Public OVPN profiles offered:',offered,'accepted by restricted export:',accepted)
+              for msg,count in sorted(rejected.items()): print('Rejected format category:',count,msg)
+              if not offered: raise AssertionError('Official list did not offer any OVPN profiles')
+              if sample is None: raise AssertionError('All live OpenVPN profiles rejected; use official website fallback, fix exporter')
+              ui.gate_filter.set(sample.ip)
+              iid=next(x for x in ui.gate_tree.get_children() if ui.index[x]==sample)
+              ui.gate_tree.selection_set(iid)
+              dest=Path(d)/'review-only.ovpn'
+              with patch('relay_ui.messagebox.askyesno',return_value=True), patch('relay_ui.filedialog.asksaveasfilename',return_value=str(dest)):
+                  ui.export_gate()
+              assert dest.is_file() and dest.read_bytes()==gate_config(sample)
+              print('PASS real public .ovpn saved for review; no import or connection')
+              root.destroy()
+          '@ | Set-Content -Encoding utf8 "$env:RUNNER_TEMP\pv-live.py"
+          python "$env:RUNNER_TEMP\pv-live.py"
+          if ($LASTEXITCODE -ne 0) { throw 'Live directory QA failed; see diagnostics above' }
