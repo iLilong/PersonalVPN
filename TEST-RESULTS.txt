@@ -1,33 +1,10 @@
-test_generation_and_no_overwrite (test_preview.Server.test_generation_and_no_overwrite) ... usage: prepare.py [-h] --endpoint ENDPOINT --wan WAN --out OUT
-                  [--torrent-forward] [--generate]
-prepare.py: error: Output directory exists; refusing to overwrite any files.
-ok
-test_parameters (test_preview.Server.test_parameters) ... ok
-test_port_forward_scoped (test_preview.Server.test_port_forward_scoped) ... ok
-test_server_configs (test_preview.Server.test_server_configs) ... ok
-test_bad_key (test_preview.Validation.test_bad_key) ... ok
-test_duplicate_peer (test_preview.Validation.test_duplicate_peer) ... ok
-test_missing_ipv6_address (test_preview.Validation.test_missing_ipv6_address) ... ok
-test_missing_ipv6_route (test_preview.Validation.test_missing_ipv6_route) ... ok
-test_name_validation (test_preview.Validation.test_name_validation) ... ok
-test_non_wg_commands (test_preview.Validation.test_non_wg_commands) ... ok
-test_non_windows_is_safe (test_preview.Validation.test_non_windows_is_safe) ... ok
-test_script_injection (test_preview.Validation.test_script_injection) ... ok
-test_valid_profile (test_preview.Validation.test_valid_profile) ... ok
-test_wg_commands (test_preview.Validation.test_wg_commands) ... ok
-test_catalog_multiple_protocols (test_profiles.Profiles.test_catalog_multiple_protocols) ... ok
-test_catalog_never_copies_private_file (test_profiles.Profiles.test_catalog_never_copies_private_file) ... ok
-test_catalog_rejects_corrupt_data (test_profiles.Profiles.test_catalog_rejects_corrupt_data) ... ok
-test_duplicate_unchanged (test_profiles.Profiles.test_duplicate_unchanged) ... ok
-test_import_commands (test_profiles.Profiles.test_import_commands) ... ok
-test_save_failure_rolls_back (test_profiles.Profiles.test_save_failure_rolls_back) ... ok
-test_transfer_rate (test_profiles.Profiles.test_transfer_rate) ... ok
-
-----------------------------------------------------------------------
-Ran 21 tests in 0.006s
-
-OK
-Endpoint: vpn.example.com | WAN: eth0 | torrent port: disabled
-PLAN ONLY. Add --generate on your actual server to generate private keys.
-Endpoint: vpn.example.com | WAN: eth0 | torrent port: disabled
-Configuration written. Private files must stay secret. Review SETUP.md before installation.
+Personal VPN 0.3.0 development preview
+Local test: python -m unittest discover -s tests -v
+32 tests passed. Includes 11 new tests covering VPN Gate CSV parsing,
+malformed rows, duplicate filtering, reported metrics, official HTTPS-only
+fetch with mocked responses, unsafe OpenVPN export rejection, and local
+trusted metadata validation, persistence and reset.
+Python syntax compilation and Bash syntax checks passed.
+Windows installer workflow will test the built interface (including relay
+directory tabs), install and uninstall. Live VPN Gate access, real server
+connections, throughput, and leak testing have NOT been tested here.

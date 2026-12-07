@@ -8,3 +8,5 @@ Personal VPN's original source is MIT licensed. The Windows installer includes a
 - Tcl/Tk license: https://www.tcl-lang.org/software/tcltk/license.html
 
 The VPN engines are not redistributed by this installer and must be obtained from official upstream sources. WireGuard, SoftEther, and OpenVPN retain their upstream licenses. All VPN processing stays within these independently installed engines.
+
+VPN Gate is an independent academic public relay service. Its CSV data is retrieved only at the user's request; the VPN Gate plug-in, service, and VPN engines are not bundled. Its service terms and logging policy apply independently (https://www.vpngate.net/en/about_abuse.aspx).

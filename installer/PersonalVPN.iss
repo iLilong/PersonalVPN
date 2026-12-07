@@ -1,4 +1,4 @@
-#define AppVersion "0.2.0"
+#define AppVersion "0.3.0"
 [Setup]
 AppId={{C230F8BD-0B7F-4D03-A863-8631D5F95C40}
 AppName=Personal VPN

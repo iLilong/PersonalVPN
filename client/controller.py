@@ -7,7 +7,7 @@ import re
 import subprocess
 from pathlib import Path
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,31}\Z")
 ENGINE_PATHS = {
     "WireGuard": ("WireGuard/wireguard.exe",),

@@ -49,11 +49,11 @@ jobs:
           if (!(Test-Path $compiler)) { throw 'Inno Setup compiler not found on Windows runner' }
           & $compiler 'installer/PersonalVPN.iss'
           if ($LASTEXITCODE -ne 0) { throw 'Installer compile failed' }
-          if (!(Test-Path 'output/PersonalVPN-0.2.0-Windows11-x64-Setup.exe')) { throw 'Installer output missing' }
+          if (!(Test-Path 'output/PersonalVPN-0.3.0-Windows11-x64-Setup.exe')) { throw 'Installer output missing' }
       - name: Smoke-test installed application and uninstaller
         shell: pwsh
         run: |
-          $exe = (Resolve-Path 'output/PersonalVPN-0.2.0-Windows11-x64-Setup.exe').Path
+          $exe = (Resolve-Path 'output/PersonalVPN-0.3.0-Windows11-x64-Setup.exe').Path
           $dir = Join-Path $env:RUNNER_TEMP 'PersonalVPN-Install-Test'
           $p = Start-Process -FilePath $exe -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$dir`"") -PassThru -Wait
           if ($p.ExitCode -ne 0) { throw "Installer test failed: $($p.ExitCode)" }
@@ -68,13 +68,13 @@ jobs:
       - name: Create SHA256 checksum
         shell: pwsh
         run: |
-          $f = Get-Item 'output/PersonalVPN-0.2.0-Windows11-x64-Setup.exe'
+          $f = Get-Item 'output/PersonalVPN-0.3.0-Windows11-x64-Setup.exe'
           $h = (Get-FileHash $f -Algorithm SHA256).Hash.ToLower()
           "$h  $($f.Name)" | Set-Content -Encoding ascii 'output/SHA256SUMS.txt'
           Write-Host "$h  $($f.Name)  ($($f.Length) bytes)"
       - uses: actions/upload-artifact@v4
         with:
-          name: PersonalVPN-0.2.0-Windows11-x64
+          name: PersonalVPN-0.3.0-Windows11-x64
           path: output/*
           if-no-files-found: error
           retention-days: 30
@@ -89,15 +89,15 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: PersonalVPN-0.2.0-Windows11-x64
+          name: PersonalVPN-0.3.0-Windows11-x64
           path: output
       - name: Publish verified development preview
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          if gh release view v0.2.0 >/dev/null 2>&1; then
+          if gh release view v0.3.0 >/dev/null 2>&1; then
             echo "Release already exists; refusing to replace its assets."
             exit 0
           fi
-          gh release create v0.2.0 output/PersonalVPN-0.2.0-Windows11-x64-Setup.exe output/SHA256SUMS.txt --target "$GITHUB_SHA" --title "Personal VPN 0.2.0 — Windows 11" --prerelease --notes "Windows 11 x64 installer. Multiple profile catalog, manual imports, WireGuard traffic rate and official engine integrations. Unit and packaging smoke tests passed; live VPN, speeds and leak tests remain pending. Installer is unsigned; VPN engines and a trusted endpoint are separate requirements."
+          gh release create v0.3.0 output/PersonalVPN-0.3.0-Windows11-x64-Setup.exe output/SHA256SUMS.txt --target "$GITHUB_SHA" --title "Personal VPN 0.3.0 — Windows 11" --prerelease --notes "Windows 11 x64 installer. Multiple profile catalog, WireGuard traffic rate, opt-in VPN Gate directory for SoftEther/OpenVPN, and trusted relay directory for WireGuard/OpenVPN. Public profiles are never activated automatically. Unit and packaging smoke tests passed; live VPN, speeds and leak tests remain pending. Installer is unsigned; VPN engines and a trusted endpoint are separate requirements."

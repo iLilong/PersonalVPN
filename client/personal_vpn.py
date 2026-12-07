@@ -11,6 +11,8 @@ import webbrowser
 
 from controller import VERSION, find_engine, run, launch_manager, import_profile, measure_wireguard
 from profiles import ProfileCatalog, local_catalog_path
+from relay_ui import RelayBrowser
+from relays import TrustedDirectory
 
 BG="#0c1420"; PANEL="#182638"; TEXT="#e8eef6"; MUTED="#a6b5c7"; GREEN="#57d8a0"
 LINKS={
@@ -27,11 +29,11 @@ DETAILS={
 class App:
     def __init__(self,root,catalog):
         self.root=root; self.catalog=catalog; self.busy=False; self.queue=queue.Queue()
-        self.entries={}; self.combos={}; self.buttons=[]
+        self.entries={}; self.combos={}; self.buttons=[]; self.relay_window=None
         self.status=tk.StringVar(value="Ready — no connection has been verified.")
         self.confirmed=tk.BooleanVar(value=False)
         root.title(f"Personal VPN  /  {VERSION}")
-        root.geometry("830x775"); root.minsize(790,690); root.configure(bg=BG)
+        root.geometry("830x805"); root.minsize(790,690); root.configure(bg=BG)
         style=ttk.Style(root)
         if "clam" in style.theme_names(): style.theme_use("clam")
         style.configure("TButton",padding=(9,5),font=("Segoe UI",9))
@@ -61,11 +63,16 @@ class App:
             self.add_button(bar,"Open manager",lambda e=engine:self.manager(e))
             ttk.Button(bar,text="Engine installed" if find_engine(engine) else "Get free engine",command=lambda e=engine:webbrowser.open(LINKS[e])).pack(side="right")
             self.refresh(engine)
+        ttk.Button(root,text="Browse relay directories  •  VPN Gate + trusted profiles",command=self.relay_browser).pack(fill="x",padx=24,pady=(8,4))
         tk.Checkbutton(root,variable=self.confirmed,text="I stopped torrenting and will use only one VPN at a time.",bg=BG,fg=TEXT,selectcolor=PANEL,activebackground=BG,activeforeground=TEXT,wraplength=740,justify="left").pack(anchor="w",padx=24,pady=(8,1))
         tk.Label(root,textvariable=self.status,fg=GREEN,bg=BG,wraplength=760,justify="left",font=("Segoe UI",10)).pack(anchor="w",padx=24,pady=4)
         tk.Label(root,text="Profiles stay local • WireGuard requires UAC for tunnel service operations • Status is not a leak test",fg=MUTED,bg=BG,font=("Segoe UI",9),wraplength=760,justify="left").pack(anchor="w",padx=24)
         tk.Label(root,text="Manual switching only. Exiting this interface does not disconnect the VPN. See the setup guide.",fg=MUTED,bg=BG,font=("Segoe UI",9),wraplength=760,justify="left").pack(anchor="w",padx=24,pady=3)
         root.after(100,self.poll); root.protocol("WM_DELETE_WINDOW",self.close)
+    def relay_browser(self):
+        if self.relay_window and self.relay_window.win.winfo_exists():
+            self.relay_window.win.lift(); self.relay_window.render_trusted(); return
+        self.relay_window=RelayBrowser(self)
     def add_button(self,parent,label,command):
         b=ttk.Button(parent,text=label,command=command)
         b.pack(side="left",padx=(4,0)); self.buttons.append(b)
@@ -102,7 +109,14 @@ class App:
         name=self.entries[engine].get()
         if not name: return
         if messagebox.askyesno("Remove local shortcut",f"Remove {name} from this application's list? The engine profile, original file, private keys and any active connection will not be changed."):
-            try: self.catalog.remove(engine,name); self.refresh(engine); self.status.set("Shortcut removed; actual profile unchanged.")
+            try:
+                if engine in ("WireGuard","OpenVPN"):
+                    directory=TrustedDirectory(self.catalog.path.with_name("relays.json"))
+                    if f"{engine}:{name}" in directory.data:
+                        directory.update(engine,name,{})
+                self.catalog.remove(engine,name); self.refresh(engine); self.status.set("Shortcut removed; actual profile unchanged.")
+                if self.relay_window and self.relay_window.win.winfo_exists():
+                    self.relay_window.win.destroy()
             except (ValueError,OSError) as exc: self.show_error(exc)
     def manager(self,engine):
         try: launch_manager(engine)
@@ -151,6 +165,9 @@ def main():
             app=App(root,ProfileCatalog(Path(d)/"profiles.json"))
             root.update_idletasks()
             assert set(app.combos)=={"WireGuard","SoftEther","OpenVPN"}
+            app.relay_browser(); root.update_idletasks()
+            assert len(app.relay_window.tabs.tabs())==2
+            app.relay_window.win.destroy()
             root.destroy()
         return
     root=tk.Tk(); root.withdraw()
