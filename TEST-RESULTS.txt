@@ -1,0 +1,31 @@
+test_generation_and_no_overwrite (test_preview.Server.test_generation_and_no_overwrite) ... usage: prepare.py [-h] --endpoint ENDPOINT --wan WAN --out OUT
+                  [--torrent-forward] [--generate]
+prepare.py: error: Output directory exists; refusing to overwrite any files.
+ok
+test_parameters (test_preview.Server.test_parameters) ... ok
+test_port_forward_scoped (test_preview.Server.test_port_forward_scoped) ... ok
+test_server_configs (test_preview.Server.test_server_configs) ... ok
+test_bad_key (test_preview.Validation.test_bad_key) ... ok
+test_duplicate_peer (test_preview.Validation.test_duplicate_peer) ... ok
+test_missing_ipv6_address (test_preview.Validation.test_missing_ipv6_address) ... ok
+test_missing_ipv6_route (test_preview.Validation.test_missing_ipv6_route) ... ok
+test_name_validation (test_preview.Validation.test_name_validation) ... ok
+test_non_wg_commands (test_preview.Validation.test_non_wg_commands) ... ok
+test_non_windows_is_safe (test_preview.Validation.test_non_windows_is_safe) ... ok
+test_script_injection (test_preview.Validation.test_script_injection) ... ok
+test_valid_profile (test_preview.Validation.test_valid_profile) ... ok
+test_wg_commands (test_preview.Validation.test_wg_commands) ... ok
+
+----------------------------------------------------------------------
+Ran 14 tests in 0.003s
+
+OK
+Endpoint: vpn.example.com | WAN: eth0 | torrent port: disabled
+PLAN ONLY. Add --generate on your actual server to generate private keys.
+Endpoint: vpn.example.com | WAN: eth0 | torrent port: disabled
+Configuration written. Private files must stay secret. Review SETUP.md before installation.
+
+Additional checks: Python syntax compilation and Bash syntax check passed.
+Not run: Windows Tk GUI/engine execution, nftables parsing or systemd service execution,
+live protocol connectivity, certificate paths, router configuration, port reachability,
+speed or torrent/IP/DNS/IPv6 leak tests. No privileged changes or network services started.

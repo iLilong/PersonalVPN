@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+*.conf
+*.ovpn
+*.key
+*.pem
+*.p12
+*.log
+private/
+.env
