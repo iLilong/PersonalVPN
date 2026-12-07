@@ -117,6 +117,7 @@ def apply_selection(root: Path, relay: Relay, catalog, *, global_config: Path | 
 
 def verify_selected_public(root: Path,name: str) -> None:
     """Refuse modified auto-added public profiles or adjacent GUI scripts."""
+    root=root.resolve()
     target=root/FOLDER/(name+".ovpn")
     if not re.fullmatch(r"vg-[a-z0-9-]{1,12}-[0-9a-f]{14}",name):
         raise ValueError("Invalid public relay name.")
