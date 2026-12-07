@@ -106,7 +106,7 @@ class OfficialRedirect(HTTPRedirectHandler):
 
 def fetch_gate():
     opener = build_opener(OfficialRedirect())
-    with opener.open(Request(API, headers={"User-Agent":"PersonalVPN/0.3.0","Accept":"text/plain,text/csv"}),timeout=10) as response:
+    with opener.open(Request(API, headers={"User-Agent":"PersonalVPN/0.4.0","Accept":"text/plain,text/csv"}),timeout=10) as response:
         if not official_url(response.geturl()):
             raise ValueError("VPN Gate response came from an unexpected site.")
         return parse_gate(response.read(MAX_BYTES + 1))

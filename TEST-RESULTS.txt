@@ -1,10 +1,6 @@
-Personal VPN 0.3.0 development preview
-Local test: python -m unittest discover -s tests -v
-32 tests passed. Includes 11 new tests covering VPN Gate CSV parsing,
-malformed rows, duplicate filtering, reported metrics, official HTTPS-only
-fetch with mocked responses, unsafe OpenVPN export rejection, and local
-trusted metadata validation, persistence and reset.
-Python syntax compilation and Bash syntax checks passed.
-Windows installer workflow will test the built interface (including relay
-directory tabs), install and uninstall. Live VPN Gate access, real server
-connections, throughput, and leak testing have NOT been tested here.
+Personal VPN 0.4.0 development preview
+43 local tests passed, including 11 additional selection tests.
+One Windows-only real Tk interaction test is run by Windows CI (skipped locally).
+Tests cover exact row selection, cancellation, public profile registration and reuse,
+no unsafe overwrite, no auto-connect, rollback, and public profile mutation rejection.
+Build and installer smoke tests run in GitHub Actions. Actual external tunnel, leak and throughput testing remains pending.

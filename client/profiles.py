@@ -2,6 +2,7 @@
 from __future__ import annotations
 import json
 import os
+import re
 from pathlib import Path
 import tempfile
 from controller import profile_name, wireguard_path
@@ -19,6 +20,7 @@ class ProfileCatalog:
     def __init__(self, path: Path):
         self.path = path
         self.data = {e: {} for e in ENGINES}
+        self.public_openvpn = set()
         if path.exists():
             try:
                 if path.stat().st_size > 1000000:
@@ -43,6 +45,10 @@ class ProfileCatalog:
                             if name != ref:
                                 raise ValueError("Use the original engine profile name.")
                         self.data[e][name] = ref
+                public = raw.get("public_openvpn",[])
+                if not isinstance(public,list) or any(not isinstance(n,str) or n not in self.data["OpenVPN"] or not re.fullmatch(r"vg-[a-z0-9-]{1,12}-[0-9a-f]{14}",n) for n in public):
+                    raise ValueError("Invalid public profile labels.")
+                self.public_openvpn = set(public)
             except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
                 raise ValueError("Cannot read profile catalog. Preserve it and repair or rename it before proceeding.") from exc
     def names(self, engine: str) -> tuple[str, ...]:
@@ -72,22 +78,42 @@ class ProfileCatalog:
         if engine not in ("SoftEther","OpenVPN"):
             raise ValueError("Add WireGuard using a trusted .conf file.")
         name=profile_name(name)
+        if engine=="OpenVPN" and re.fullmatch(r"vg-[a-z0-9-]{1,12}-[0-9a-f]{14}",name,re.IGNORECASE):
+            raise ValueError("Select this managed public relay from the VPN Gate directory instead.")
         self._register(engine,name,name)
+        return name
+    def is_public(self,engine: str,name: str) -> bool:
+        return engine=="OpenVPN" and name in self.public_openvpn
+    def add_public_openvpn(self,name: str) -> str:
+        from re import fullmatch
+        if not fullmatch(r"vg-[a-z0-9-]{1,12}-[0-9a-f]{14}",name):
+            raise ValueError("Invalid public relay name.")
+        if name in self.data["OpenVPN"] or name in self.public_openvpn:
+            raise ValueError("Profile already exists.")
+        self.public_openvpn.add(name)
+        try:
+            self._register("OpenVPN",name,name)
+        except Exception:
+            self.public_openvpn.discard(name)
+            raise
         return name
     def remove(self, engine: str, name: str) -> None:
         ref=self.get(engine,name)
         del self.data[engine][name]
+        public=self.is_public(engine,name)
+        if public: self.public_openvpn.remove(name)
         try:
             self.save()
         except Exception:
             self.data[engine][name]=ref
+            if public: self.public_openvpn.add(name)
             raise
     def save(self) -> None:
         self.path.parent.mkdir(parents=True,exist_ok=True)
         fd,tmp=tempfile.mkstemp(dir=self.path.parent,prefix=".profiles-",suffix=".tmp")
         try:
             with os.fdopen(fd,"w",encoding="utf-8") as f:
-                json.dump({"version":1,"profiles":self.data},f,indent=2)
+                json.dump({"version":1,"profiles":self.data,"public_openvpn":sorted(self.public_openvpn)},f,indent=2)
             os.replace(tmp,self.path)
         finally:
             if os.path.exists(tmp):

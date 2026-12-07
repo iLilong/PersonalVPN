@@ -19,7 +19,7 @@ class RelayBrowser:
     def __init__(self,app):
         self.app=app; self.rows=[]; self.index={}; self.q=queue.Queue(); self.gate_busy=False
         self.win=tk.Toplevel(app.root); self.win.title("Personal VPN • Relay directories")
-        self.win.geometry("970x650"); self.win.minsize(800,560)
+        self.win.geometry("970x695"); self.win.minsize(800,560)
         self.tabs=ttk.Notebook(self.win); self.tabs.pack(fill="both",expand=True,padx=10,pady=10)
         self.public=ttk.Frame(self.tabs,padding=12); self.trusted=ttk.Frame(self.tabs,padding=12)
         self.tabs.add(self.public,text="VPN Gate • SoftEther + OpenVPN")
@@ -42,17 +42,23 @@ class RelayBrowser:
         self.gate_sort=tk.StringVar(value="Score")
         ttk.Combobox(row,textvariable=self.gate_sort,state="readonly",width=12,values=("Score","Speed","Ping","Country")).pack(side="right")
         self.gate_filter.trace_add("write",lambda *_:self.render_gate()); self.gate_sort.trace_add("write",lambda *_:self.render_gate())
+        chooser=ttk.Frame(frame); chooser.pack(fill="x",pady=3)
+        ttk.Label(chooser,text="Double-click a relay:").pack(side="left",padx=(0,6))
+        self.gate_action=tk.StringVar(value="OpenVPN • add + select")
+        ttk.Combobox(chooser,textvariable=self.gate_action,state="readonly",values=("OpenVPN • add + select","SoftEther • official client"),width=29).pack(side="left")
         self.gate_tree=self.table(frame,("Country","Relay","IP","Mbps","Ping ms","Sessions","Logging","OVPN"),(105,150,128,70,70,72,85,50))
+        self.gate_tree.bind("<Double-1>",self.double_gate)
         self.gate_status=tk.StringVar(value="Click Refresh to request the official VPN Gate CSV over HTTPS. Nothing is fetched automatically.")
         ttk.Label(frame,textvariable=self.gate_status,wraplength=820).pack(anchor="w",pady=6)
         buttons=ttk.Frame(frame); buttons.pack(fill="x",pady=3)
-        ttk.Button(buttons,text="Copy selected relay",command=self.copy_gate).pack(side="left")
+        ttk.Button(buttons,text="Choose relay",command=self.choose_gate).pack(side="left")
+        ttk.Button(buttons,text="Copy selected relay",command=self.copy_gate).pack(side="left",padx=4)
         ttk.Button(buttons,text="Save OpenVPN .ovpn for review",command=self.export_gate).pack(side="left",padx=4)
         ttk.Button(buttons,text="Open SoftEther manager",command=self.open_softether).pack(side="left",padx=4)
         links=ttk.Frame(frame); links.pack(fill="x",pady=3)
         for label,url in [("Official VPN Gate list",HOME),("Get SoftEther + VPN Gate",SOFTETHER_DOWNLOAD),("SoftEther guide",SOFTETHER_GUIDE),("OpenVPN guide",OPENVPN_GUIDE),("Logging policy",POLICY)]:
             ttk.Button(links,text=label,command=lambda u=url:webbrowser.open(u)).pack(side="left",padx=2)
-        ttk.Label(frame,text="CSV is a subset of the official relay list, not a guarantee of native SoftEther support. Confirm in the official plug-in. Published speed/ping are not your measured speed or latency. No auto-connect or auto-import.",wraplength=820).pack(anchor="w",pady=5)
+        ttk.Label(frame,text="CSV is a subset of the official relay list, not a guarantee of native SoftEther support. Confirm in the official plug-in. Published speed/ping are not your measured speed or latency. Double-click adds/selects OpenVPN after review; SoftEther uses its official plug-in. No auto-connect.",wraplength=820).pack(anchor="w",pady=5)
     def table(self,parent,columns,widths):
         holder=ttk.Frame(parent); holder.pack(fill="both",expand=True,pady=5)
         tree=ttk.Treeview(holder,columns=columns,show="headings",selectmode="browse",height=12)
@@ -98,6 +104,29 @@ class RelayBrowser:
         if not sel:
             messagebox.showinfo("Select relay","Refresh and select a public relay first.",parent=self.win); return None
         return self.index.get(sel[0])
+    @staticmethod
+    def clicked_item(tree,event):
+        if tree.identify_region(event.x,event.y) not in ("cell","tree"):
+            return False
+        item=tree.identify_row(event.y)
+        if not item: return False
+        tree.selection_set(item); tree.focus(item)
+        return True
+    def double_gate(self,event):
+        if self.clicked_item(self.gate_tree,event):
+            self.choose_gate()
+        return "break"
+    def choose_gate(self):
+        relay=self.selected_gate()
+        if not relay: return
+        if self.gate_action.get()=="OpenVPN • add + select":
+            if self.app.choose_public_openvpn(relay,self.win):
+                self.win.destroy()
+            return
+        if not messagebox.askyesno("Choose SoftEther relay",f"Use {relay.hostname} / {relay.ip} in the official VPN Gate plug-in?\n\nStop torrenting and other tunnels before connecting. The selected IP will be copied and the manager opened; verify the matching relay in its list. No connection starts here.",parent=self.win,default="no"):
+            return
+        self.copy_gate()
+        self.app.manager("SoftEther")
     def copy_gate(self):
         relay=self.selected_gate()
         if relay:
@@ -132,13 +161,14 @@ class RelayBrowser:
         self.trusted_sort=tk.StringVar(value="Country")
         ttk.Combobox(row,textvariable=self.trusted_sort,state="readonly",values=("Country","Speed","Ping","P2P permission"),width=16).pack(side="right")
         self.trust_tree=self.table(frame,("Protocol","Profile","Country","Known Mbps","Known ping ms","P2P permission"),(100,150,120,100,115,120))
+        self.trust_tree.bind("<Double-1>",self.double_trusted)
         self.trust_index={}
         for var in (self.trusted_engine,self.trusted_filter,self.trusted_sort): var.trace_add("write",lambda *_:self.render_trusted())
         bar=ttk.Frame(frame); bar.pack(fill="x",pady=6)
         ttk.Button(bar,text="Refresh registered profiles",command=self.render_trusted).pack(side="left",padx=2)
         ttk.Button(bar,text="Edit selected relay details",command=self.edit_trusted).pack(side="left",padx=2)
         ttk.Button(bar,text="Select on dashboard",command=self.select_trusted).pack(side="left",padx=2)
-        ttk.Label(frame,text="These are user-entered notes, not live measurements or independently verified permission. Use the WireGuard Traffic rate button for actual current transfer rates. Add more trusted .conf/.ovpn profiles on the main dashboard.",wraplength=820).pack(anchor="w",pady=4)
+        ttk.Label(frame,text="Double-click a trusted profile to select it on the dashboard. These are user-entered notes, not live measurements or independently verified permission. Use the WireGuard Traffic rate button for actual current transfer rates. Add more trusted .conf/.ovpn profiles on the main dashboard.",wraplength=820).pack(anchor="w",pady=4)
         self.trusted_status=tk.StringVar(value="No directory metadata leaves this computer." if self.directory else "Cannot read local directory. Preserve and repair relays.json: "+self.directory_error)
         ttk.Label(frame,textvariable=self.trusted_status,wraplength=820).pack(anchor="w")
         self.render_trusted()
@@ -148,6 +178,7 @@ class RelayBrowser:
         for engine in ("WireGuard","OpenVPN"):
             if self.trusted_engine.get() not in ("All",engine): continue
             for name in self.app.catalog.names(engine):
+                if self.app.catalog.is_public(engine,name): continue
                 d=self.directory.get(engine,name) if self.directory else {"country":"","mbps":None,"ping":None,"p2p":False}
                 if q in f"{name} {engine} {d['country']}".casefold(): rows.append((engine,name,d))
         order=self.trusted_sort.get()
@@ -164,13 +195,17 @@ class RelayBrowser:
         if not sel:
             messagebox.showinfo("Select profile","Register an authorized WireGuard or OpenVPN profile on the dashboard, then refresh and select it here.",parent=self.win); return None
         return self.trust_index.get(sel[0])
+    def double_trusted(self,event):
+        if self.clicked_item(self.trust_tree,event):
+            self.select_trusted()
+        return "break"
     def select_trusted(self):
         selected=self.selected_trusted()
         if selected:
             engine,name=selected
             if name not in self.app.catalog.names(engine):
                 self.render_trusted(); return
-            self.app.refresh(engine,name); self.win.destroy()
+            self.app.refresh(engine,name); self.app.confirmed.set(False); self.win.destroy()
             self.app.status.set(f"Selected {engine} / {name}. No connection started.")
     def edit_trusted(self):
         selected=self.selected_trusted()
